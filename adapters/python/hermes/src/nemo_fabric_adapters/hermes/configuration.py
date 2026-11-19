@@ -198,7 +198,10 @@ def build_hermes_config(
         ),
     }
 
-    if interfaces:
+    discord_enabled = (
+        settings.get("platforms", {}).get("discord", {}).get("enabled", False)
+    )
+    if interfaces or discord_enabled:
         config["model"] = _interface_model(model_config)
         if model_config.base_url and config["model"].get("provider") == "custom":
             # Hermes ignores model.api_key for openrouter.ai and reads
@@ -213,7 +216,7 @@ def build_hermes_config(
                 # Hermes resolves the route from this entry, which sets its
                 # own wire protocol; its migrations name the field transport.
                 config["providers"]["custom"]["transport"] = api_mode
-    if "api" in interfaces:
+    if "api" in interfaces or discord_enabled:
         config["agent"]["cron_drain_timeout"] = GATEWAY_DRAIN_TIMEOUT_SECONDS
         config["agent"]["restart_drain_timeout"] = 0
 
