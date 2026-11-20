@@ -23,7 +23,7 @@ NeMo Fabric gives applications, evaluation systems, and rollout platforms a cons
 - **Switch harnesses:** Reuse the consumer integration while adapters handle harness-specific behavior.
 - **Compare outcomes:** Collect normalized results, errors, artifacts, lifecycle events, and telemetry references.
 
-The Hermes adapter can run [Discord on its managed gateway](adapters/python/hermes/README.md#discord-configuration), with or without its HTTP API.
+The Hermes adapter can run [Discord, Telegram, Slack, and personal WeChat on its managed gateway](adapters/python/hermes/README.md#messaging-channels), with or without its HTTP API.
 
 ## Supported Agent Harnesses
 
