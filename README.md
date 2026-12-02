@@ -25,6 +25,8 @@ NeMo Fabric gives applications, evaluation systems, and rollout platforms a cons
 
 The Hermes adapter can run [Discord, Telegram, Slack, and personal WeChat on its managed gateway](adapters/python/hermes/README.md#messaging-channels), with or without its HTTP API.
 
+The OpenClaw adapter accepts [native chat-channel configuration](adapters/python/openclaw/README.md#configure-chat-channels) on managed runtimes and prepared services.
+
 ## Supported Agent Harnesses
 
 NeMo Fabric includes adapters for the following harnesses and execution targets. Select a harness name for its adapter documentation:

@@ -199,6 +199,14 @@ def _native_interfaces_enabled(settings: dict[str, Any]) -> bool:
     )
 
 
+def _native_clients_enabled(settings: dict[str, Any]) -> bool:
+    """Include chat channels when sharing configuration and observing activity."""
+    return (
+        _native_interfaces_enabled(settings)
+        or settings.get("channel_config") is not None
+    )
+
+
 def _dashboard_port(settings: dict[str, Any]) -> int | None:
     """Return the Control UI's port when the settings enable it.
 
@@ -838,7 +846,6 @@ def _openclaw_config(
     base_dir: Path,
     port: int,
     token_env: str,
-    service_mode: bool = False,
     dashboard: bool = False,
     skill_plan: openclaw_skills.SkillPlan | None = None,
 ) -> dict[str, Any]:
@@ -919,9 +926,7 @@ def _openclaw_config(
     result["agents"]["entries"] = {agent_id: {}}
     if config.instructions is not None and config.instructions.system is not None:
         result["agents"]["defaults"]["contextInjection"] = "never"
-        if _native_interfaces_enabled(
-            config.harness.settings if config.harness else {}
-        ):
+        if _native_clients_enabled(config.harness.settings if config.harness else {}):
             result["plugins"] = {
                 "load": {
                     "paths": [str(Path(__file__).with_name("native_config").resolve())]
@@ -997,12 +1002,6 @@ def _openclaw_config(
         config.harness.settings if config.harness else {}, agent_id=agent_id
     )
     if channel_config is not None:
-        if not service_mode:
-            raise lifecycle.LifecycleError(
-                "openclaw_channels_require_service",
-                "OpenClaw chat channels require prepare_service() or an externally configured attached service",
-                metadata={"field": "harness.settings.channel_config"},
-            )
         result.update(channel_config)
     return result
 
@@ -1521,7 +1520,7 @@ class OpenClawRuntime:
                 if reason == "agent_exited"
                 else "unknown"
                 if config is not None
-                and _native_interfaces_enabled(
+                and _native_clients_enabled(
                     config.harness.settings if config.harness else {}
                 )
                 else (
@@ -1817,7 +1816,6 @@ class OpenClawRuntime:
             base_dir=base_dir,
             port=port,
             token_env=token_env,
-            service_mode=service is not None and service.get("operation") == "prepare",
             dashboard=dashboard_port is not None,
             skill_plan=skill_plan,
         )
@@ -2513,7 +2511,7 @@ class OpenClawRuntime:
         instruction = (
             self._config.instructions.system if self._config.instructions else None
         )
-        if instruction is not None and not _native_interfaces_enabled(
+        if instruction is not None and not _native_clients_enabled(
             self._config.harness.settings if self._config.harness else {}
         ):
             messages.append({"role": "system", "content": instruction.content})

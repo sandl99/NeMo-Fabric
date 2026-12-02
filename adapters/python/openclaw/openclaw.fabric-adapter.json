@@ -52,7 +52,8 @@
           "channels": {
             "type": "object",
             "minProperties": 1,
-            "additionalProperties": {"type": "object"}
+            "additionalProperties": {"type": "object"},
+            "description": "OpenClaw-native channel settings, including per-account credentials, access policies, mention rules, and transport settings. The selected OpenClaw build and installed plugins validate nested fields."
           },
           "bindings": {
             "type": "array",
@@ -70,7 +71,7 @@
         },
         "required": ["channels", "bindings"],
         "additionalProperties": false,
-        "description": "OpenClaw-native channels and bindings for NeMo Fabric-owned services. Every binding must target the configured agent. Managed runtimes reject channel configuration."
+        "description": "OpenClaw-native channels and bindings for managed runtimes and NeMo Fabric-owned prepared services. Every binding must target the configured agent. Channel credentials can reference runtime environment variables using native SecretRef values."
       },
       "port_range": {
         "type": "object",

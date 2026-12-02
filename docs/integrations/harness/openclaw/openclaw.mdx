@@ -211,9 +211,9 @@ For an exact dashboard base port, use the [native interface settings](#select-na
 
 ### Chat Channels
 
-For a [NeMo Fabric-owned service](./openclaw-sdk.mdx#use-a-shared-service), `harness.settings.channel_config` accepts OpenClaw-native `channels` and `bindings`, including multiple accounts for Telegram and other channels.
+For managed runtimes and [NeMo Fabric-owned services](./openclaw-sdk.mdx#use-a-shared-service), `harness.settings.channel_config` accepts OpenClaw-native `channels` and `bindings`. This includes Telegram, Slack, Discord, Teams, and installed channel plugins such as WeChat/iLink. Preserve each channel's native access, mention, transport, account, and credential-reference settings; Teams has one account and no `accounts` map. WeChat pairing/account state is supplied externally. The selected OpenClaw and plugin versions determine supported fields and dependencies.
 
-Every binding must target the configured `agent_id`. OpenClaw validates the nested channel settings. Channel traffic flows directly between the channel and OpenClaw; it does not pass through a NeMo Fabric runtime.
+Every binding must target the configured `agent_id`. OpenClaw validates the nested channel settings. Channel traffic flows directly between the channel and OpenClaw. The existing shared-configuration plugin applies the configured system instruction to native channel turns and SDK turns. Stopping the owning managed runtime stops the Gateway and its channels; a prepared service keeps serving channels until release. Native activity is reported as unknown because channel work can occur independently of SDK invocations. Refer to the [adapter's channel example](../../../../adapters/python/openclaw/README.md#configure-chat-channels) for credential references, bindings, and lifecycle details.
 
 ### Native Gateway Controls
 

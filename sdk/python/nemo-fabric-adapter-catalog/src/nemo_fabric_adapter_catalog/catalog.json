@@ -3005,7 +3005,7 @@
             },
             "channel_config": {
               "additionalProperties": false,
-              "description": "OpenClaw-native channels and bindings for NeMo Fabric-owned services. Every binding must target the configured agent. Managed runtimes reject channel configuration.",
+              "description": "OpenClaw-native channels and bindings for managed runtimes and NeMo Fabric-owned prepared services. Every binding must target the configured agent. Channel credentials can reference runtime environment variables using native SecretRef values.",
               "properties": {
                 "bindings": {
                   "items": {
@@ -3032,6 +3032,7 @@
                   "additionalProperties": {
                     "type": "object"
                   },
+                  "description": "OpenClaw-native channel settings, including per-account credentials, access policies, mention rules, and transport settings. The selected OpenClaw build and installed plugins validate nested fields.",
                   "minProperties": 1,
                   "type": "object"
                 }
@@ -3315,7 +3316,7 @@
         "name": "nemo-fabric-adapters-openclaw",
         "version": "0.8.0"
       },
-      "sha256": "92c38d430d0b4d2beebcbd097f51ad92179761c77dc20cdae0dc2747fe836a9e",
+      "sha256": "dd6f7e14ced72d21ca21a225d9a985315eb0cd7485e55a16929d0c50a23836ea",
       "source": "adapters/python/openclaw/openclaw.fabric-adapter.json"
     },
     "nvidia.fabric.opencode": {

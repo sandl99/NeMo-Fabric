@@ -702,7 +702,6 @@ def test_openclaw_prepared_service_passes_through_native_channel_config(
         base_dir=tmp_path,
         port=20_000,
         token_env="OPENCLAW_GATEWAY_TOKEN",
-        service_mode=True,
     )
 
     model = generated["agents"]["defaults"]["models"]["test/fabric-echo"]
@@ -740,7 +739,6 @@ def test_openclaw_explicitly_declares_default_agent_for_channel_bindings(
         base_dir=tmp_path,
         port=20_000,
         token_env="OPENCLAW_GATEWAY_TOKEN",
-        service_mode=True,
     )
 
     assert generated["agents"]["entries"] == {"default": {}}
@@ -777,7 +775,6 @@ def test_openclaw_rejects_insecure_telegram_api_roots(
             base_dir=tmp_path,
             port=20_000,
             token_env="OPENCLAW_GATEWAY_TOKEN",
-            service_mode=True,
         )
 
     assert caught.value.code == "openclaw_invalid_configuration"
@@ -786,31 +783,145 @@ def test_openclaw_rejects_insecure_telegram_api_roots(
     )
 
 
-def test_openclaw_managed_runtime_rejects_channel_config(
-    mock_openclaw: Path, tmp_path: Path
+@pytest.mark.parametrize(
+    "channel, settings",
+    [
+        (
+            "telegram",
+            {
+                "enabled": True,
+                "dmPolicy": "allowlist",
+                "allowFrom": ["123456789"],
+                "groups": {"-100123456789": {"requireMention": True}},
+            },
+        ),
+        (
+            "slack",
+            {
+                "enabled": True,
+                "mode": "socket",
+                "groupPolicy": "allowlist",
+                "channels": {
+                    "C123456789": {"users": ["U123456789"], "requireMention": True}
+                },
+            },
+        ),
+        (
+            "discord",
+            {
+                "enabled": True,
+                "guilds": {
+                    "123456789": {
+                        "users": ["987654321"],
+                        "channels": {"234567890": {"requireMention": True}},
+                    }
+                },
+            },
+        ),
+        (
+            "msteams",
+            {
+                "enabled": True,
+                "appId": "application-id",
+                "tenantId": "tenant-id",
+                "allowFrom": ["aad-user-id"],
+                "webhook": {"path": "/api/messages"},
+                "legacyWebhook": {"port": 3978},
+            },
+        ),
+        (
+            "openclaw-weixin",
+            {"enabled": True, "accounts": {"paired-bot": {"enabled": True}}},
+        ),
+    ],
+)
+async def test_openclaw_managed_runtime_accepts_native_channel_settings(
+    mock_openclaw: Path, tmp_path: Path, channel: str, settings: dict
 ):
+    capture = tmp_path / "config.json"
+    request_capture = tmp_path / "request.json"
+    os.environ["FAKE_OPENCLAW_CAPTURE"] = str(capture)
+    os.environ["FAKE_OPENCLAW_REQUEST"] = str(request_capture)
     config = _config(mock_openclaw)
     assert config.harness is not None
     config.harness.settings["channel_config"] = {
-        "channels": {"telegram": {"enabled": True}},
+        "channels": {channel: settings},
         "bindings": [
             {
                 "agentId": "default",
-                "match": {"channel": "telegram", "accountId": "*"},
+                "match": {"channel": channel, "accountId": "*"},
             }
         ],
     }
+    runtime = adapter.OpenClawRuntime()
 
-    with pytest.raises(adapter.lifecycle.LifecycleError) as caught:
-        adapter._openclaw_config(
-            config,
-            _context(tmp_path),
-            base_dir=tmp_path,
-            port=20_000,
-            token_env="OPENCLAW_GATEWAY_TOKEN",
+    await _start(runtime, tmp_path, config)
+    try:
+        generated = json.loads(capture.read_text())
+        assert generated["channels"] == {channel: settings}
+        assert (
+            generated["bindings"]
+            == config.harness.settings["channel_config"]["bindings"]
         )
+        assert generated["plugins"]["entries"]["fabric-shared-config"]["config"] == {
+            "agentId": "default",
+            "systemInstruction": "Be concise.",
+        }
+        result = await runtime.invoke(
+            AgentRunRequest(input="Check messaging configuration."), _context(tmp_path)
+        )
+        assert result.status == "succeeded"
+        request = json.loads(request_capture.read_text())
+        assert [message["role"] for message in request["messages"]] == ["user"]
+        assert (await runtime.check("ready"))["activity"] == "unknown"
+        process = runtime._process
+        assert process is not None and process.returncode is None
+    finally:
+        await runtime.stop()
+    assert process.returncode is not None
 
-    assert caught.value.code == "openclaw_channels_require_service"
+
+async def test_openclaw_channel_configuration_changes_on_retained_runtime_restart(
+    mock_openclaw: Path, tmp_path: Path
+):
+    capture = tmp_path / "config.json"
+    os.environ["FAKE_OPENCLAW_CAPTURE"] = str(capture)
+    context = _context(tmp_path)
+    context.state_dir = str(tmp_path / "native-state")
+    credential = {
+        "source": "env",
+        "provider": "default",
+        "id": "TEST_TELEGRAM_BOT_TOKEN",
+    }
+    context.environment.env["TEST_TELEGRAM_BOT_TOKEN"] = "TEST_ONLY_TOKEN_PLACEHOLDER"
+
+    for enabled in (True, False, None):
+        config = _config(mock_openclaw)
+        if enabled is not None:
+            config.harness.settings["channel_config"] = {
+                "channels": {
+                    "telegram": {
+                        "enabled": enabled,
+                        "botToken": credential,
+                        "dmPolicy": "allowlist",
+                        "allowFrom": ["123456789"],
+                    }
+                },
+                "bindings": [{"agentId": "default", "match": {"channel": "telegram"}}],
+            }
+        runtime = adapter.OpenClawRuntime()
+        await _start(runtime, tmp_path, config, runtime_context=context.to_mapping())
+        try:
+            generated = json.loads(capture.read_text())
+            if enabled is None:
+                assert "channels" not in generated
+                assert "bindings" not in generated
+            else:
+                assert generated["channels"]["telegram"]["enabled"] is enabled
+                assert generated["channels"]["telegram"]["botToken"] == credential
+            assert "TEST_ONLY_TOKEN_PLACEHOLDER" not in capture.read_text()
+        finally:
+            await runtime.stop()
 
 
 def test_openclaw_channel_binding_must_target_configured_agent(
@@ -835,7 +946,6 @@ def test_openclaw_channel_binding_must_target_configured_agent(
             base_dir=tmp_path,
             port=20_000,
             token_env="OPENCLAW_GATEWAY_TOKEN",
-            service_mode=True,
         )
 
     assert caught.value.code == "openclaw_invalid_configuration"
@@ -844,8 +954,9 @@ def test_openclaw_channel_binding_must_target_configured_agent(
     )
 
 
+@pytest.mark.parametrize("prepared_service", [False, True])
 async def test_openclaw_channel_secret_refs_require_environment_variables(
-    mock_openclaw: Path, tmp_path: Path
+    mock_openclaw: Path, tmp_path: Path, prepared_service: bool
 ):
     os.environ.pop("TELEGRAM_SUPPORT_BOT_TOKEN", None)
     config = _config(mock_openclaw)
@@ -878,10 +989,16 @@ async def test_openclaw_channel_secret_refs_require_environment_variables(
                 "config": config,
                 "runtime_context": _context(tmp_path).to_mapping(),
                 "base_dir": str(tmp_path),
-                "service": {
-                    "operation": "prepare",
-                    "connection_path": str(tmp_path / "connection.json"),
-                },
+                **(
+                    {
+                        "service": {
+                            "operation": "prepare",
+                            "connection_path": str(tmp_path / "connection.json"),
+                        }
+                    }
+                    if prepared_service
+                    else {}
+                ),
             }
         )
 
@@ -3312,17 +3429,16 @@ def test_openclaw_writes_only_authored_native_controls(
     assert _generated(config, tmp_path) == expected
 
 
-@pytest.mark.parametrize("service_mode", [False, True])
 @pytest.mark.parametrize("shared_plugin", [False, True])
 def test_openclaw_native_controls_merge_with_generated_config(
-    mock_openclaw: Path, tmp_path: Path, service_mode: bool, shared_plugin: bool
+    mock_openclaw: Path, tmp_path: Path, shared_plugin: bool
 ):
     config = _config(mock_openclaw)
     config.harness.settings.update(_native_controls())
     if shared_plugin:
         config.harness.settings["interfaces"] = {"terminal": {}}
 
-    generated = _generated(config, tmp_path, service_mode=service_mode)
+    generated = _generated(config, tmp_path)
 
     _assert_native_controls_merged(generated)
     if shared_plugin:

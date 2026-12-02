@@ -7,8 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 This adapter supports two lifecycle shapes:
 
-- Managed runtime: Each NeMo Fabric runtime owns an isolated local OpenClaw
-  Gateway. Use this shape for evaluation, benchmark runs using the Harbor framework, and other bounded jobs.
+- Managed runtime: Each NeMo Fabric runtime owns an isolated local OpenClaw Gateway. Use this shape for evaluation, benchmark runs using the Harbor framework, or an agent with chat channels that stop with the runtime.
 - Service: One prepared or attached Gateway serves multiple independent NeMo
   Fabric runtimes. OpenClaw chat channels run beside the NeMo Fabric runtime API and keep
   their own OpenClaw sessions.
@@ -161,7 +160,7 @@ The following settings are specific to the OpenClaw adapter:
 | --- | --- | --- |
 | `openclaw_command` | `openclaw` | Executable name or path. |
 | `agent_id` | `default` | Selected agent for SDK and managed native clients. |
-| `channel_config` | None | OpenClaw-native `channels` and `bindings` for a prepared service. Every binding must target `agent_id`. Managed runtimes reject this setting. |
+| `channel_config` | None | OpenClaw-native `channels` and `bindings` for managed runtimes and prepared services. Every binding must target `agent_id`. |
 | `port_range` | Random available range | Inclusive consumer-allocated range with `start` and `end` fields; it must span at least 111 ports. |
 | `interfaces.dashboard` | None | Serve the Control UI on a managed runtime, with an exact `port`, optional `enabled`, and `public_origins`; refer to the [dashboard guide](../../../docs/integrations/harness/openclaw/openclaw-dashboard.mdx). |
 | `interfaces.terminal` | None | Attach the native terminal to the existing Gateway, without a separate port. Refer to the [terminal guide](../../../docs/integrations/harness/openclaw/openclaw-tui.mdx). |
@@ -400,13 +399,21 @@ timeouts and `agent_id` remain valid client-side settings. Releasing an
 attachment closes only NeMo Fabric-owned clients and private connection material; it
 does not stop the Gateway.
 
-## Configure Chat Channels on a Prepared Service
+## Configure Chat Channels
 
-Add OpenClaw-native `channels` and `bindings` before calling
-`prepare_service()`. NeMo Fabric limits every binding to the one agent selected by
-`agent_id`; the pinned OpenClaw version validates the nested channel settings.
-Use `SecretRef` values instead of putting credentials directly in
-`FabricConfig`.
+Add OpenClaw-native `channels` and `bindings` before calling `start_runtime()` or `prepare_service()`. NeMo Fabric limits every binding to the one agent selected by `agent_id`; the pinned OpenClaw version and installed plugins validate the nested channel settings. Use native credential environment references instead of putting credentials directly in `FabricConfig`.
+
+The channel keys and settings follow OpenClaw's native configuration:
+
+| Channel key | Configuration |
+|---|---|
+| `telegram` | `botToken`, `accounts`, `dmPolicy`, `allowFrom`, group/topic rules, mention and reply settings, polling or webhook transport. |
+| `slack` | `botToken`, `appToken`, Socket Mode or HTTP transport, DM/channel access, mention and thread settings. |
+| `discord` | `token`, DM/guild/channel/user/role rules, intents, mention and thread settings. |
+| `msteams` | `appId`, `tenantId`, client-secret environment reference, DM/team/channel access, mention/reply settings, `webhook.path`, and `legacyWebhook`. This channel has one account and no `accounts` map. |
+| `openclaw-weixin` | Plugin-native channel/account settings. Pairing and credential state are supplied externally. |
+
+NeMo Fabric does not install the selected channels' packages or complete external onboarding. Supported fields and prerequisites depend on the selected OpenClaw and plugin versions. Native channel configuration and credentials do not establish authenticated connectivity; verify a reply through the selected channel.
 
 For example, two Telegram bot accounts can route to the same configured agent:
 
@@ -446,11 +453,9 @@ config.harness.settings["channel_config"] = {
 }
 ```
 
-The `channels` and `bindings` values use OpenClaw field names without a NeMo
-Fabric-specific Telegram schema. OpenClaw starts the channels with the Gateway.
-Channel messages create OpenClaw-owned sessions and continue without a NeMo
-Fabric runtime. NeMo Fabric runtimes connected to the same service use separate
-sessions through Chat Completions.
+The `channels` and `bindings` values use OpenClaw field names without a NeMo Fabric-specific Telegram schema. OpenClaw starts the channels with the existing Gateway. Channel messages create OpenClaw-owned sessions; SDK invocations use separate sessions through Chat Completions. With channel configuration present, the adapter uses its existing shared-configuration plugin to apply `instructions.system` to native channel turns and SDK turns. The SDK request does not repeat that instruction. Gateway activity is reported as `unknown` because channel work can occur independently of SDK invocations.
+
+Stopping a managed runtime stops its Gateway and channels. A prepared service keeps its channels running until the service is released, including while no connected runtime exists. Configuration is regenerated at startup; reapply changes by restarting the owning runtime or preparing a replacement service. Retain native pairing/account state separately when required.
 
 A prepared service snapshots this configuration when it starts. Use an
 attached, caller-owned Gateway when channel configuration must be managed or
